@@ -1,7 +1,9 @@
 @echo off
 title Remove the DLSS 5 fix for LMB 0.9.0
 if not exist "%~dp0files\setup.ps1" (
-  echo Unzip the whole folder first, then run Uninstall.bat again.
+  echo Some files are missing here.
+  echo Download LMB-0.9.0-DLSS5-fix.zip from Releases on GitHub,
+  echo unzip the whole folder and run Uninstall.bat from there.
   pause
   exit /b 1
 )

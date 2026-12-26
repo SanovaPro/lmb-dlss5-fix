@@ -49,7 +49,7 @@ LARP_RUNTIME_DLL = "C:\\your\\LMB\\folder\\dlss5-fix\\larp_runtime.dll"
 LARP_DLSS_NR_MODEL = "1"
 ```
 
-It doesn't need admin rights and doesn't download anything. If you'd rather do it by hand, those are all the steps. The script is [`installer/setup.ps1`](installer/setup.ps1).
+It doesn't need admin rights and doesn't download anything. If you'd rather do it by hand, those are all the steps. The script is [`setup.ps1`](setup.ps1).
 
 ## Known limits
 

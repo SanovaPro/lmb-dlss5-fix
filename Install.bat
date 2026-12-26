@@ -1,7 +1,9 @@
 @echo off
 title DLSS 5 fix for LMB 0.9.0
 if not exist "%~dp0files\setup.ps1" (
-  echo Unzip the whole folder first, then run Install.bat again.
+  echo Some files are missing here.
+  echo Download LMB-0.9.0-DLSS5-fix.zip from Releases on GitHub,
+  echo unzip the whole folder and run Install.bat from there.
   pause
   exit /b 1
 )
