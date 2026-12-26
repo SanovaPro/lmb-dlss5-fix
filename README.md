@@ -88,5 +88,3 @@ The installer only accepts the `larp_runtime.dll` from the release. For your own
 ## License
 
 [GPL-3.0-or-later](LICENSE), same as LMB. Libraries linked into the engine are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
-
-Not affiliated with NVIDIA, Rockstar Games or Take-Two. No game files or NVIDIA files are included.
