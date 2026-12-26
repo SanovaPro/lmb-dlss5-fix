@@ -83,8 +83,6 @@ The installer only accepts the `larp_runtime.dll` from the release. For your own
 ## Credits
 
 - **dcastell1**: [PR #863](https://github.com/larp-more-better/larp-more-better/pull/863), the code that runs DLSS 5 on the finished frame.
-- The LarpMoreBetter team, and CuddlyBlanket for larp-frontier.
-
 ## License
 
 [GPL-3.0-or-later](LICENSE), same as LMB. Libraries linked into the engine are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
