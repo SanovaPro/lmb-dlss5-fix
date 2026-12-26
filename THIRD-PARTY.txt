@@ -1,0 +1,12 @@
+Open-source libraries linked into larp_runtime.dll
+
+libdeflate (Eric Biggers), MIT licence. https://github.com/ebiggers/libdeflate
+libopus (Xiph.Org Foundation and others), BSD 3-clause licence. https://opus-codec.org
+mimalloc (Microsoft), MIT licence. https://github.com/microsoft/mimalloc
+D3D12 Memory Allocator (Advanced Micro Devices), MIT licence.
+    https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator
+RenoDX (Carlos Lopez / clshortfuse and contributors), MIT licence: tone mapping used by the HDR shaders.
+    https://github.com/clshortfuse/renodx
+Rust crates listed in Cargo.lock of larp-more-better v0.9.0, under their own licences (mostly MIT / Apache-2.0).
+
+NVIDIA, AMD and game files are not included.
