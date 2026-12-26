@@ -10,6 +10,14 @@ Unofficial fix for DLSS 5 (neural rendering) in [LarpMoreBetter](https://github.
 
 No shader recompile, and LMB's own files stay untouched.
 
+## What I did
+
+- Got DLSS 5 running on the finished frame in the new native engine of 0.9.0. That part is based on [PR #863](https://github.com/larp-more-better/larp-more-better/pull/863) by dcastell1, which was made for an older version.
+- Found out why DLSS 5 doesn't turn on in 0.9.0, and fixed it.
+- Added DLSS 5 to the detailed counter, and frame counts to the log.
+- Fixed a low-level crash bug (`cmpxchg16b` in the async order ring) that I ran into on the way.
+- Made the installer and uninstaller, so nobody has to edit the config by hand.
+
 ## Install
 
 1. Close the game and the launcher.
@@ -74,7 +82,7 @@ The installer only accepts the `larp_runtime.dll` from the release. For your own
 
 ## Credits
 
-- **dcastell1**: [PR #863](https://github.com/larp-more-better/larp-more-better/pull/863), the base of this fix.
+- **dcastell1**: [PR #863](https://github.com/larp-more-better/larp-more-better/pull/863), the code that runs DLSS 5 on the finished frame.
 - The LarpMoreBetter team, and CuddlyBlanket for larp-frontier.
 
 ## License
