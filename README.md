@@ -1,29 +1,36 @@
-# DLSS 5 fix for LarpMoreBetter 0.9.0
+# DLSS 5 fix for LarpMoreBetter 0.9.1
 
-Unofficial fix for DLSS 5 (neural rendering) in [LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) 0.9.0. NVIDIA RTX only.
+Unofficial fix for DLSS 5 (neural rendering) in [LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) 0.9.1. NVIDIA RTX only.
+
+| Your LMB | Use |
+| --- | --- |
+| 0.9.1 | [v1.1](../../releases/tag/v1.1) |
+| 0.9.0 | [v1.0](../../releases/tag/v1.0) |
 
 ## What it fixes
 
 - **No more almost black picture.** LMB ran DLSS 5 before the game applied exposure and tone mapping. Now it runs on the finished frame, right before frame generation.
-- **DLSS 5 actually turns on.** LMB 0.9.0 looked for `nvngx_dlssnr.dll` in a different folder than the one it tells you to use.
+- **DLSS 5 actually turns on.** LMB looked for `nvngx_dlssnr.dll` in a different folder than the one it tells you to use.
 - **You can see it's on.** The detailed counter says `DLSS 5` while the picture really goes through it.
 
-No shader recompile, and LMB's own files stay untouched.
+Everything from the LMB 0.9.1 hotfix is in too. No shader recompile, and LMB's own files stay untouched.
 
 ## What I did
 
-- Got DLSS 5 running on the finished frame in the new native engine of 0.9.0. That part is based on [PR #863](https://github.com/larp-more-better/larp-more-better/pull/863) by dcastell1, which was made for an older version.
-- Found out why DLSS 5 doesn't turn on in 0.9.0, and fixed it.
+- Got DLSS 5 running on the finished frame in LMB's new native engine. That part is based on [PR #863](https://github.com/larp-more-better/larp-more-better/pull/863) by dcastell1, which was made for an older version.
+- Found out why DLSS 5 doesn't turn on there, and fixed it.
 - Added DLSS 5 to the detailed counter, and frame counts to the log.
 - Fixed a low-level crash bug (`cmpxchg16b` in the async order ring) that I ran into on the way.
 - Made the installer and uninstaller, so nobody has to edit the config by hand.
+- Moved it all to LMB 0.9.1 the day it came out.
 
 ## Install
 
-1. Close the game and the launcher.
-2. Download `LMB-0.9.0-DLSS5-fix.zip` from [Releases](../../releases) and unzip it anywhere. The green **Code** button only gives you the source.
-3. Double-click `Install.bat`. It finds your LMB folder and does the rest.
-4. Start `larp-launcher.exe` and press Play. Don't start `larp.exe` directly, that loads the normal version.
+1. Update LMB to 0.9.1 and let Native Setup finish.
+2. Close the game and the launcher.
+3. Download `LMB-0.9.1-DLSS5-fix.zip` from [Releases](../../releases) and unzip it anywhere. The green **Code** button only gives you the source.
+4. Double-click `Install.bat`. It finds your LMB folder and does the rest.
+5. Start `larp-launcher.exe` and press Play. Don't start `larp.exe` directly, that loads the normal version.
 
 You need your own `nvngx_dlssnr.dll`. It's NVIDIA's file and isn't included. Put it in your LMB folder:
 
@@ -31,6 +38,12 @@ You need your own `nvngx_dlssnr.dll`. It's NVIDIA's file and isn't included. Put
 | --- | --- |
 | RTX 50 | `bin\dlssnr\fp8` |
 | RTX 20, 30, 40 | `bin\dlssnr\fp16` |
+
+### Coming from v1.0
+
+Update LMB to 0.9.1, then run the new `Install.bat`. You don't have to uninstall v1.0 first.
+
+Don't use v1.0 on LMB 0.9.1. Its installer can't tell the two versions apart, so you'd get the 0.9.0 engine back and lose the 0.9.1 fixes.
 
 ### Check that it works
 
@@ -40,7 +53,7 @@ To compare, go to `F10` > **Experimental** > **Advanced** > **DLSS 5 Intensity**
 
 ## Remove
 
-Double-click `Uninstall.bat`. **Do this before you update LMB too**, the fix only works with 0.9.0.
+Double-click `Uninstall.bat`. **Do this before you update LMB too**, the fix only works with 0.9.1.
 
 ## What the installer does
 
@@ -62,16 +75,17 @@ It doesn't need admin rights and doesn't download anything. If you'd rather do i
 ## Known limits
 
 - Tested on one RTX 50 card in SDR. HDR and RTX 20, 30 and 40 cards are untested.
-- LMB 0.9.0 only. The installer stops if it finds another version.
+- LMB 0.9.1 only. The installer stops if it finds another version.
+- LMB's own engine is built with profile-guided optimization and this one isn't, so it may be a bit slower in CPU-heavy places.
 
 ## Build it yourself
 
 You need the same tools as for LMB itself: Visual Studio 2022 Build Tools with C++, the Windows SDK and Rust 1.98.1.
 
 ```powershell
-git clone -c core.autocrlf=false --branch v0.9.0 --depth 1 https://github.com/larp-more-better/larp-more-better
+git clone -c core.autocrlf=false --branch v0.9.1 --depth 1 https://github.com/larp-more-better/larp-more-better
 cd larp-more-better
-git apply path\to\lmb-0.9.0-dlss5-fix.patch
+git apply path\to\lmb-0.9.1-dlss5-fix.patch
 $env:RUSTFLAGS = "-C target-cpu=x86-64-v3"
 cargo build --profile dist --locked --target x86_64-pc-windows-msvc -p larp --lib
 ```
@@ -83,6 +97,7 @@ The installer only accepts the `larp_runtime.dll` from the release. For your own
 ## Credits
 
 - **dcastell1**: [PR #863](https://github.com/larp-more-better/larp-more-better/pull/863), the code that runs DLSS 5 on the finished frame.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE), same as LMB. Libraries linked into the engine are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).

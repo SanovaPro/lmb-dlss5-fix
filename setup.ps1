@@ -1,4 +1,4 @@
-# DLSS 5 fix for LarpMoreBetter 0.9.0
+# DLSS 5 fix for LarpMoreBetter 0.9.1
 #
 # What this script does:
 #   install:  copies larp_runtime.dll to <LMB>\dlss5-fix and edits three lines in <LMB>\lmb.toml
@@ -12,8 +12,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$DllHash = '6B2AEEB7F2054B6ED2E5161103DA52A214F030039D6386E97552D0AFD46ECC65'
-$HalHash = '66B97A85D0C9A94BA7425BC1725D70452F388AB5F7B114B9E2599E7C243782BB' # larp_hal.dll of LMB 0.9.0
+$LmbVersion = '0.9.1'
+$DllHash = 'F6028D5ED72E9BD1BF1D1E0B662CE21D4E454631A6754F1F02DEA5400037C190'
+$HalHash = '66B97A85D0C9A94BA7425BC1725D70452F388AB5F7B114B9E2599E7C243782BB' # larp_hal.dll of LMB 0.9.1 (0.9.0 has the same one)
 $FixFolder = 'dlss5-fix'
 $BackupName = 'lmb.toml.before-dlss5-fix'
 
@@ -29,6 +30,27 @@ function Hide-User([string]$Path) {
 function Test-Lmb([string]$Dir) {
     if (-not $Dir) { return $false }
     return (Test-Path -LiteralPath (Join-Path $Dir 'larp-launcher.exe')) -and (Test-Path -LiteralPath (Join-Path $Dir 'lmb.toml'))
+}
+
+# What LMB says its version is, or $null. bin\version.json is from versions before 0.9.0 and can be left over.
+function Get-LmbVersion([string]$Lmb) {
+    foreach ($file in (Join-Path $Lmb 'release-manifest.json'), (Join-Path (Join-Path $Lmb 'bin') 'version.json')) {
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        $version = $null
+        try { $version = (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).version } catch { }
+        if ($version) { return ([string]$version).Trim().TrimStart('v') }
+    }
+    return $null
+}
+
+# LMB converts the game with the engine in tools. After an update the installed one is older until Native Setup runs again.
+function Test-SetupDone([string]$Lmb) {
+    $shipped = @('larp_runtime.dll', 'larp_runtime_znver5.dll' | ForEach-Object { Join-Path (Join-Path $Lmb 'tools') $_ } |
+        Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash })
+    if (-not $shipped.Count) { return $true }
+    $installed = Join-Path $Lmb 'larp_runtime.dll'
+    if (-not (Test-Path -LiteralPath $installed)) { return $false }
+    return $shipped -contains (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
 }
 
 function Find-Lmb {
@@ -147,9 +169,19 @@ function Install-Fix([string]$Lmb) {
     if (-not (Test-Path -LiteralPath $source)) { Stop-Here 'larp_runtime.dll is missing. Unzip the whole folder first, then run Install.bat again.' }
     if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $DllHash) { Stop-Here 'larp_runtime.dll is damaged. Download the zip again.' }
 
+    $version = Get-LmbVersion $Lmb
+    if ($version -ne $LmbVersion) {
+        $newer = $false
+        try { $newer = [version]($version -split '-')[0] -ge [version]$LmbVersion } catch { }
+        if ($newer) { Stop-Here "This is LMB $version, but this fix is for LMB $LmbVersion. Check GitHub for a newer one. Nothing was changed." }
+        if ($version -eq '0.9.0') { Stop-Here "This is LMB 0.9.0. Update LMB to $LmbVersion first, or use v1.0 of this fix. Nothing was changed." }
+        if ($version) { Stop-Here "This is LMB $version. Update LMB to $LmbVersion first, then run this again. Nothing was changed." }
+        Stop-Here "I can't tell which LMB version this is. The fix needs LMB $LmbVersion. Nothing was changed."
+    }
     $hal = Join-Path $Lmb 'larp_hal.dll'
-    if (-not (Test-Path -LiteralPath $hal)) { Stop-Here 'LMB is not ready yet. Open larp-launcher.exe, finish Native Setup, then run this again.' }
-    if ((Get-FileHash -LiteralPath $hal -Algorithm SHA256).Hash -ne $HalHash) { Stop-Here 'This is not LMB 0.9.0. The fix only works with that version, so nothing was changed.' }
+    if (-not (Test-Path -LiteralPath $hal) -or (Get-FileHash -LiteralPath $hal -Algorithm SHA256).Hash -ne $HalHash) {
+        Stop-Here 'LMB is not ready yet. Open larp-launcher.exe, finish Native Setup, then run this again. Nothing was changed.'
+    }
 
     $cards = @()
     try { $cards = @(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }) } catch { }
@@ -174,6 +206,9 @@ function Install-Fix([string]$Lmb) {
     $models = Join-Path (Join-Path $Lmb 'bin') 'dlssnr'
     $have = @('fp8', 'fp16', 'standard' | Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $models $_) 'nvngx_dlssnr.dll') })
     Write-Host ''
+    if (-not (Test-SetupDone $Lmb)) {
+        Say 'LMB was just updated, so the launcher will ask for Native Setup once more. Let it finish before you press Play.' 'Yellow'
+    }
     if ($have.Count) {
         Say 'Done. Start larp-launcher.exe and press Play.' 'Green'
     }
@@ -213,7 +248,7 @@ function Remove-Fix([string]$Lmb) {
 }
 
 Write-Host ''
-Write-Host '  DLSS 5 fix for LarpMoreBetter 0.9.0' -ForegroundColor Cyan
+Write-Host '  DLSS 5 fix v1.1 for LarpMoreBetter 0.9.1' -ForegroundColor Cyan
 Write-Host ''
 try {
     $lmb = Get-LmbFolder
