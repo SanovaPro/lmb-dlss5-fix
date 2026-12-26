@@ -1,6 +1,6 @@
 DLSS 5 (neural rendering) fix for larp-more-better v0.9.1 (8e9044a)
 
-Based on PR #863 by dcastell1, ported to the v0.9.1 code.
+Based on PR #863 and PR #861 by dcastell1, ported to the v0.9.1 code.
 
 What it does
 - Runs NR on the finished picture at present, before frame generation, instead of on the
@@ -9,6 +9,8 @@ What it does
   put it. larp.exe runs from the root there and only looked in dlssnr/<build>, so NR was blocked.
 - The detailed counter says "DLSS 5" while the picture on screen goes through it, and the log counts
   evaluated and skipped frames.
+- F10 has a DLSS 5 Style row (Standard, Natural, Cinematic). It applies live and is saved as
+  dlss_nr_model in [graphics]. A LARP_DLSS_NR_MODEL line in [overrides] still wins and locks the row.
 - LARP_DLSS_NR_PRESET accepts 0 or "auto" (the model's own choice).
 - async_order_ring.rs: cmpxchg16b uses named registers. With in(reg) the pointer can land in rbx,
   which the xchg then replaces. It crashed the wrap_across_255_and_256 test in an optimized build.
@@ -263,7 +265,7 @@ index 63f0d45..4a06a6b 100644
  mod aftermath;
  mod allocators;
 diff --git a/crates/larp-gpu/src/nr.rs b/crates/larp-gpu/src/nr.rs
-index 30377a6..86f2a1b 100644
+index 30377a6..9de6bbb 100644
 --- a/crates/larp-gpu/src/nr.rs
 +++ b/crates/larp-gpu/src/nr.rs
 @@ -40,6 +40,8 @@ fn parse_enabled(value: Option<&str>) -> bool {
@@ -275,7 +277,21 @@ index 30377a6..86f2a1b 100644
          "a" | "1" => 1,
          "" | "b" | "2" | "default" => 2,
          _ => 2,
-@@ -131,7 +133,7 @@ fn settings() -> Option<&'static Settings> {
+@@ -47,12 +49,7 @@ fn parse_preset(value: Option<&str>) -> u32 {
+ }
+ 
+ fn parse_model(value: Option<&str>) -> i32 {
+-    match value.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+-        "0" | "a" => 0,
+-        "1" | "b" => 1,
+-        "2" | "c" => 2,
+-        other => other.parse::<i32>().unwrap_or(2).clamp(0, 2),
+-    }
++    value.and_then(style_of).map_or(2, |style| style as i32)
+ }
+ 
+ fn parse_auto_mask(value: Option<&str>) -> bool {
+@@ -131,7 +128,7 @@ fn settings() -> Option<&'static Settings> {
              tone = s.tone,
              skin = s.skin,
              model = s.model,
@@ -284,7 +300,33 @@ index 30377a6..86f2a1b 100644
              auto_mask = s.auto_mask,
              build = %s.build,
              "DLSS 5 neural rendering (experimental): enabled (LARP_DLSS_NR); initialized on first DLSS frame"
-@@ -259,12 +261,15 @@ fn give_up(why: String) {
+@@ -237,6 +234,25 @@ pub fn ask(field: u8, value: Option<f64>) {
+     slot.store(v.map_or(UNSET, f32::to_bits), Relaxed);
+ }
+ 
++/// The style a menu token or a hand-written value stands for.
++pub fn style_of(token: &str) -> Option<u32> {
++    match token.trim().to_ascii_lowercase().as_str() {
++        "default" | "standard" | "a" | "0" => Some(0),
++        "natural" | "b" | "1" => Some(1),
++        "cinematic" | "c" | "2" => Some(2),
++        _ => None,
++    }
++}
++
++/// Switches the DLSS 5 style from the next evaluated frame on. False for a name it does not know.
++pub fn ask_style(token: &str) -> bool {
++    let style = style_of(token);
++    if let Some(style) = style {
++        ask(4, Some(f64::from(style)));
++    }
++    style.is_some()
++}
++
+ fn live(field: usize, start: f32) -> f32 {
+     match LIVE[field].load(Relaxed) {
+         UNSET => start,
+@@ -259,12 +275,15 @@ fn give_up(why: String) {
  static FEATURE: AtomicU32 = AtomicU32::new(0);
  static RUNS: AtomicU64 = AtomicU64::new(0);
  
@@ -304,7 +346,7 @@ index 30377a6..86f2a1b 100644
  impl Drop for Feature {
      fn drop(&mut self) {
          let Some(ngx) = crate::dlss::ngx() else { return };
-@@ -347,6 +352,39 @@ fn capability_block_reason(caps: Capabilities, explicit_feature: bool) -> Option
+@@ -347,6 +366,39 @@ fn capability_block_reason(caps: Capabilities, explicit_feature: bool) -> Option
      None
  }
  
@@ -344,7 +386,7 @@ index 30377a6..86f2a1b 100644
  fn make(ngx: &Ngx, s: &Settings, list: *mut c_void, output: [u32; 2]) -> Option<Feature> {
      let caps = query_capabilities(ngx);
      if let Some(reason) = capability_block_reason(caps, s.feature.is_some()) {
-@@ -370,7 +408,34 @@ fn make(ngx: &Ngx, s: &Settings, list: *mut c_void, output: [u32; 2]) -> Option<
+@@ -370,7 +422,34 @@ fn make(ngx: &Ngx, s: &Settings, list: *mut c_void, output: [u32; 2]) -> Option<
          map.set_u32(c"Height", output[1]);
          map.set_u32(c"DLSSNR.Width", output[0]);
          map.set_u32(c"DLSSNR.Height", output[1]);
@@ -380,6 +422,35 @@ index 30377a6..86f2a1b 100644
          map.set_i32(c"FreeMemOnReleaseFeature", 1);
          let mut handle = std::ptr::null_mut();
          // SAFETY: open host list, valid parameter map, and out pointer under NGX lock.
+@@ -670,6 +749,11 @@ mod tests {
+         assert_eq!(parse_model(Some("c")), 2);
+         assert_eq!(parse_model(Some("0")), 0);
+         assert_eq!(parse_model(Some("9")), 2);
++        for (token, style) in [("default", 0), ("standard", 0), ("Natural", 1), (" cinematic ", 2)] {
++            assert_eq!(style_of(token), Some(style), "{token}");
++            assert_eq!(parse_model(Some(token)), style as i32, "{token}");
++        }
++        assert_eq!(style_of("vivid"), None);
+         assert!(parse_auto_mask(None));
+         assert!(parse_auto_mask(Some("on")));
+         assert!(parse_auto_mask(Some("1")));
+@@ -845,6 +929,16 @@ mod tests {
+         assert!((live(0, 0.09) - 0.09).abs() < 1e-6);
+     }
+ 
++    #[test]
++    fn a_style_picked_in_the_menu_replaces_the_one_from_the_start() {
++        assert!(ask_style("natural"));
++        assert_eq!(live(4, 2.0), 1.0);
++        assert!(!ask_style("vivid"));
++        assert_eq!(live(4, 2.0), 1.0);
++        ask(4, None);
++        assert_eq!(live(4, 2.0), 2.0);
++    }
++
+     #[test]
+     fn clear_releases_cached_feature_cleanly() {
+         let dummy = Arc::new(Feature { handle: 0, params: 0, output: [1920, 1080] });
 diff --git a/crates/larp-gpu/src/nrpresent.hlsl b/crates/larp-gpu/src/nrpresent.hlsl
 new file mode 100644
 index 0000000..caeeca2
@@ -577,10 +648,10 @@ index 0000000..caeeca2
 +}
 diff --git a/crates/larp-gpu/src/nrpresent.rs b/crates/larp-gpu/src/nrpresent.rs
 new file mode 100644
-index 0000000..e704680
+index 0000000..a324ada
 --- /dev/null
 +++ b/crates/larp-gpu/src/nrpresent.rs
-@@ -0,0 +1,619 @@
+@@ -0,0 +1,620 @@
 +//! Present-stage DLSS 5 neural rendering on the title's final picture.
 +//!
 +//! Adapted from the present-stage NR design used in my custom build (Deepy,
@@ -1065,6 +1136,7 @@ index 0000000..e704680
 +            OFF.store(true, Relaxed);
 +            return None;
 +        };
++        tracing::info!(style = tuning.style, preset = tuning.preset, "DLSS 5 neural rendering (present): model ready");
 +        let slot = FeatureSlot { feature: made, style: tuning.style, preset: tuning.preset };
 +        if let Some(old) = feat_guard.replace(slot) {
 +            crate::host::retire(old.feature);
@@ -1342,6 +1414,183 @@ index e6d2838..ee7f12c 100644
      fn env_of(effective: &EffectivePipeline) -> Vec<(&'static str, String)> {
          pipeline_env(effective, Path::new("."), None)
      }
+diff --git a/crates/larp-hle/src/settings/contract.rs b/crates/larp-hle/src/settings/contract.rs
+index d1c2f8c..15f4030 100644
+--- a/crates/larp-hle/src/settings/contract.rs
++++ b/crates/larp-hle/src/settings/contract.rs
+@@ -40,6 +40,7 @@ const SM86_AT_SIX: &[(&str, &str, &str)] = &[("graphics", "sm86_fg", "on"), ("gr
+ 
+ const PREREQUISITES: &[(&str, &[(&str, &str, &str)])] = &[
+     ("sm86_fg_engine", SM86_AT_SIX),
++    ("dlss_nr_model", NR_ON),
+     ("dlss_nr_intensity", NR_ON),
+     ("dlss_nr_structure", NR_ON),
+     ("dlss_nr_tone", NR_ON),
+diff --git a/crates/larp-hle/src/settings/inbox.rs b/crates/larp-hle/src/settings/inbox.rs
+index cd43145..3930935 100644
+--- a/crates/larp-hle/src/settings/inbox.rs
++++ b/crates/larp-hle/src/settings/inbox.rs
+@@ -3154,6 +3154,15 @@ fn apply_live_or_reset_setting(
+             }
+             SettingResult::ok(key, raw, ApplyStatus::Now, Some(lower))
+         }
++        CoreId::DlssNrModel => {
++            if !larp_gpu::nr::ask_style(&lower) {
++                return SettingResult::bad(key, raw, format!("invalid style {raw:?} for {key}"));
++            }
++            if let Err(err) = persist_if_asked(s, def, norm, persist) {
++                return SettingResult::bad(key, raw, err);
++            }
++            SettingResult::ok(key, raw, ApplyStatus::Now, Some(lower))
++        }
+         CoreId::DlssNrIntensity | CoreId::DlssNrStructure | CoreId::DlssNrTone | CoreId::DlssNrSkin => {
+             let field = match def.id {
+                 CoreId::DlssNrIntensity => 0,
+@@ -3545,8 +3554,8 @@ bad_line_without_equals
+         let live_count = REGISTRY.iter().filter(|d| d.when == CoreWhen::Live).count();
+         let reset_count = REGISTRY.iter().filter(|d| d.when == CoreWhen::FrameReset).count();
+         let restart_count = REGISTRY.iter().filter(|d| d.when == CoreWhen::Restart).count();
+-        assert_eq!(REGISTRY.len(), 112);
+-        assert_eq!(live_count, 67);
++        assert_eq!(REGISTRY.len(), 113);
++        assert_eq!(live_count, 68);
+         assert_eq!(reset_count, 20);
+         assert_eq!(restart_count, 25);
+ 
+diff --git a/crates/larp-hle/src/settings/lmb_config.rs b/crates/larp-hle/src/settings/lmb_config.rs
+index 2bf69d6..7be2650 100644
+--- a/crates/larp-hle/src/settings/lmb_config.rs
++++ b/crates/larp-hle/src/settings/lmb_config.rs
+@@ -2214,6 +2214,9 @@ pub fn build_startup_plan(doc: &LmbDocument, bench: bool) -> LmbStartupPlan {
+                     push(var, fraction);
+                 }
+             }
++            if let Some(style) = doc.get_str("graphics", "dlss_nr_model").as_deref().and_then(larp_gpu::nr::style_of) {
++                push("LARP_DLSS_NR_MODEL", style.to_string());
++            }
+         }
+     }
+     if doc.get_bool("graphics", "frame_warp_with_fg").unwrap_or(false) {
+@@ -3185,6 +3188,17 @@ vignette = true
+         }
+     }
+ 
++    #[test]
++    fn the_neural_rendering_style_reaches_the_runtime_by_number() {
++        for (style, number) in [("default", "0"), ("natural", "1"), ("cinematic", "2")] {
++            let changes = startup(&format!("[graphics]\ndlss_nr = true\ndlss_nr_model = \"{style}\"\n"), &[]);
++            assert_eq!(set_by(&changes, "LARP_DLSS_NR_MODEL").as_deref(), Some(number), "{style}");
++        }
++        for file in ["[graphics]\ndlss_nr = true\ndlss_nr_model = \"vivid\"\n", "[graphics]\ndlss_nr_model = \"natural\"\n"] {
++            assert_eq!(set_by(&startup(file, &[]), "LARP_DLSS_NR_MODEL"), None, "{file}");
++        }
++    }
++
+     #[test]
+     fn background_cap_uses_the_frame_clock_variable() {
+         let changes = startup("[display]\nbackground_fps = 30\n", &[]);
+diff --git a/crates/larp-hle/src/settings/overlay.rs b/crates/larp-hle/src/settings/overlay.rs
+index 4fac78a..ccf9512 100644
+--- a/crates/larp-hle/src/settings/overlay.rs
++++ b/crates/larp-hle/src/settings/overlay.rs
+@@ -247,6 +247,7 @@ fn link(id: SettingId) -> Link {
+         | SettingId::DsPoliceRadio
+         | SettingId::DsLightbar
+         | SettingId::HudSpecs
++        | SettingId::DlssNrModel
+         | SettingId::DlssNrIntensity
+         | SettingId::DlssNrStructure
+         | SettingId::DlssNrTone
+@@ -810,6 +811,9 @@ fn dispatch_canon_live(field: Field, id: SettingId, token: &str) -> Result<Takes
+                     larp_gpu::overlay::ingame::set_hud_specs_enabled(on);
+                     return Ok(Takes::Now);
+                 }
++                SettingId::DlssNrModel => {
++                    return if larp_gpu::nr::ask_style(token) { Ok(Takes::Now) } else { Err(HostError::Rejected) };
++                }
+                 SettingId::DlssNrIntensity => {
+                     let pct = token.parse::<f64>().ok().filter(|v| v.is_finite()).ok_or(HostError::Rejected)?;
+                     larp_gpu::nr::ask(0, Some((pct / 100.0).clamp(0.0, 1.0)));
+diff --git a/crates/larp-ingame-ui/src/canon.rs b/crates/larp-ingame-ui/src/canon.rs
+index 3f80585..5228a77 100644
+--- a/crates/larp-ingame-ui/src/canon.rs
++++ b/crates/larp-ingame-ui/src/canon.rs
+@@ -90,6 +90,7 @@ pub(crate) const fn of(id: SettingId) -> Option<&'static Canon> {
+         SettingId::DsPoliceRadio => Some(&Canon { section: "controls", key: "ds_police_radio", tokens: &["off", "on"] }),
+         SettingId::DsLightbar => Some(&Canon { section: "controls", key: "ds_lightbar", tokens: &["off", "on"] }),
+         SettingId::HudSpecs => Some(&Canon { section: "ui", key: "hud_specs", tokens: &["off", "on"] }),
++        SettingId::DlssNrModel => Some(&Canon { section: "graphics", key: "dlss_nr_model", tokens: &["default", "natural", "cinematic"] }),
+         SettingId::DlssNrIntensity => Some(&Canon { section: "graphics", key: "dlss_nr_intensity", tokens: &["0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100"] }),
+         SettingId::DlssNrStructure => Some(&Canon { section: "graphics", key: "dlss_nr_structure", tokens: &["0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100"] }),
+         SettingId::DlssNrTone => Some(&Canon { section: "graphics", key: "dlss_nr_tone", tokens: &["0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100"] }),
+diff --git a/crates/larp-ingame-ui/src/settings.rs b/crates/larp-ingame-ui/src/settings.rs
+index f0bc190..3f9ce92 100644
+--- a/crates/larp-ingame-ui/src/settings.rs
++++ b/crates/larp-ingame-ui/src/settings.rs
+@@ -182,6 +182,7 @@ pub enum SettingId {
+     DsPoliceRadio,
+     DsLightbar,
+     HudSpecs,
++    DlssNrModel,
+     DlssNrIntensity,
+     DlssNrStructure,
+     DlssNrTone,
+@@ -292,7 +293,7 @@ pub enum SettingId {
+     MotionBlurScale,
+ }
+ 
+-pub const SETTING_COUNT: usize = 207;
++pub const SETTING_COUNT: usize = 208;
+ 
+ impl SettingId {
+     pub const ALL: [SettingId; SETTING_COUNT] = [
+@@ -395,6 +396,7 @@ impl SettingId {
+         SettingId::DsPoliceRadio,
+         SettingId::DsLightbar,
+         SettingId::HudSpecs,
++        SettingId::DlssNrModel,
+         SettingId::DlssNrIntensity,
+         SettingId::DlssNrStructure,
+         SettingId::DlssNrTone,
+@@ -1935,6 +1937,17 @@ pub const CATALOG: [SettingSpec; SETTING_COUNT] = [
+         default: 0,
+         blurb: ["Shows CPU and GPU names in the expanded HUD.", "Changes apply straight away."],
+     },
++    SettingSpec {
++        id: SettingId::DlssNrModel,
++        label: "DLSS 5 Style",
++        home: Tab::Experimental,
++        advanced: false,
++        when: When::Now,
++        control: Control::Choice,
++        options: &["Standard", "Natural", "Cinematic"],
++        default: 2,
++        blurb: ["The look DLSS 5 neural rendering goes for.", "Changes apply straight away."],
++    },
+     SettingSpec {
+         id: SettingId::DlssNrIntensity,
+         label: "DLSS 5 Intensity",
+@@ -3381,6 +3394,20 @@ mod tests {
+         assert!(Rows::search("standalone", false).as_slice().contains(&SettingId::StandaloneRtao));
+     }
+ 
++    #[test]
++    fn the_dlss5_style_is_a_live_row_without_the_advanced_ones() {
++        let id = SettingId::DlssNrModel;
++        for (tab, advanced) in [(Tab::Experimental, false), (Tab::Experimental, true)] {
++            assert!(Rows::for_view(tab, advanced, false).as_slice().contains(&id));
++        }
++        let spec = id.spec();
++        assert_eq!((spec.id, spec.control, spec.when), (id, Control::Choice, When::Now));
++        assert_eq!((spec.options, spec.options[spec.default as usize]), (&["Standard", "Natural", "Cinematic"][..], "Cinematic"));
++        for query in ["dlss 5", "style", "dlss_nr_model"] {
++            assert!(Rows::search(query, false).as_slice().contains(&id), "query={query}");
++        }
++    }
++
+     #[test]
+     fn path_tracing_is_an_experimental_choice_that_starts_off() {
+         assert!(Rows::for_tab(Tab::Experimental, false).as_slice().contains(&SettingId::PathTracing));
 diff --git a/crates/larp-settings-core/src/pipeline.rs b/crates/larp-settings-core/src/pipeline.rs
 index 903d1ca..8ada102 100644
 --- a/crates/larp-settings-core/src/pipeline.rs
@@ -1370,6 +1619,30 @@ index 903d1ca..8ada102 100644
          has_external_dlss5_override_dir: nr_override,
      }
  }
+diff --git a/crates/larp-settings-core/src/registry.rs b/crates/larp-settings-core/src/registry.rs
+index d9aed85..600e379 100644
+--- a/crates/larp-settings-core/src/registry.rs
++++ b/crates/larp-settings-core/src/registry.rs
+@@ -297,6 +297,7 @@ registry! {
+     }
+     Experimental / Experimental / Both {
+         DlssNr, "graphics", "dlss_nr", "DLSS 5 Neural Rendering", Restart, Quality, Kind::Bool, "off", Engine("LARP_DLSS_NR");
++        DlssNrModel, "graphics", "dlss_nr_model", "DLSS 5 NR style", Live, Quality, choices!("default", "natural", "cinematic"), "cinematic", Engine("LARP_DLSS_NR_MODEL");
+         DlssNrIntensity, "graphics", "dlss_nr_intensity", "DLSS 5 NR intensity", Live, Quality, int(0, 100, 1, "%"), "100", Engine("LARP_DLSS_NR_INTENSITY");
+         DlssNrStructure, "graphics", "dlss_nr_structure", "DLSS 5 NR structure", Live, Quality, int(0, 100, 1, "%"), "50", Engine("LARP_DLSS_NR_STRUCTURE");
+         DlssNrTone, "graphics", "dlss_nr_tone", "DLSS 5 NR tone", Live, Quality, int(0, 100, 1, "%"), "50", Engine("LARP_DLSS_NR_TONE");
+diff --git a/crates/larp-settings-core/tests/contracts.rs b/crates/larp-settings-core/tests/contracts.rs
+index 16223ac..673abd7 100644
+--- a/crates/larp-settings-core/tests/contracts.rs
++++ b/crates/larp-settings-core/tests/contracts.rs
+@@ -1410,6 +1410,7 @@ fn toxic_dirty_config_preset_reset_wipes_all_quality_and_raw_keeps_user_personal
+             SettingId::RtGiUltra => LmbValue::Bool(true),
+             SettingId::PathTracing => LmbValue::from("full"),
+             SettingId::DlssNr => LmbValue::Bool(true),
++            SettingId::DlssNrModel => LmbValue::from("natural"),
+             SettingId::DlssNrIntensity => LmbValue::Int(77),
+             SettingId::DlssNrStructure => LmbValue::Int(81),
+             SettingId::DlssNrTone => LmbValue::Int(23),
 diff --git a/launcher/crates/larp-settings-core/src/pipeline.rs b/launcher/crates/larp-settings-core/src/pipeline.rs
 index 903d1ca..8ada102 100644
 --- a/launcher/crates/larp-settings-core/src/pipeline.rs

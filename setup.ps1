@@ -1,7 +1,7 @@
 # DLSS 5 fix for LarpMoreBetter 0.9.1
 #
 # What this script does:
-#   install:  copies larp_runtime.dll to <LMB>\dlss5-fix and edits three lines in <LMB>\lmb.toml
+#   install:  copies larp_runtime.dll to <LMB>\dlss5-fix and edits a few lines in <LMB>\lmb.toml
 #   remove:   undoes both
 # It does not need admin rights, downloads nothing and never touches LMB's own files.
 
@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $LmbVersion = '0.9.1'
-$DllHash = 'F6028D5ED72E9BD1BF1D1E0B662CE21D4E454631A6754F1F02DEA5400037C190'
+$DllHash = '7EB6E2CA73FA8DF5C409B27D1925F801C61EA97B491CA6D3CBC7FC1B2070CA87'
 $HalHash = '66B97A85D0C9A94BA7425BC1725D70452F388AB5F7B114B9E2599E7C243782BB' # larp_hal.dll of LMB 0.9.1 (0.9.0 has the same one)
 $FixFolder = 'dlss5-fix'
 $BackupName = 'lmb.toml.before-dlss5-fix'
@@ -162,6 +162,20 @@ function Set-Key($Lines, [string]$Section, [string]$Key, [string]$Value) {
     $Lines.Add($new)
 }
 
+# The style is a normal setting since v1.2, so F10 can change it. v1.0 and v1.1 kept it in [overrides],
+# and LMB locks everything that is in there. The style that was set stays the same.
+function Set-Style($Lines) {
+    $old = Find-Key $Lines 'overrides' 'LARP_DLSS_NR_MODEL'
+    if ($old -ge 0) {
+        $style = 'natural'
+        if ($Lines[$old] -match '=\s*["'']?\s*(0|a)\s*["'']?\s*(#.*)?$') { $style = 'default' }
+        if ($Lines[$old] -match '=\s*["'']?\s*(2|c)\s*["'']?\s*(#.*)?$') { $style = 'cinematic' }
+        $Lines.RemoveAt($old)
+        Set-Key $Lines 'graphics' 'dlss_nr_model' ('"' + $style + '"')
+    }
+    elseif ((Find-Key $Lines 'graphics' 'dlss_nr_model') -lt 0) { Set-Key $Lines 'graphics' 'dlss_nr_model' '"natural"' }
+}
+
 # ---- install and remove ----
 
 function Install-Fix([string]$Lmb) {
@@ -198,7 +212,7 @@ function Install-Fix([string]$Lmb) {
     if (-not (Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $config -Destination $backup }
     $toml = Read-Toml $config
     Set-Key $toml.Lines 'graphics' 'dlss_nr' 'true'
-    if ((Find-Key $toml.Lines 'overrides' 'LARP_DLSS_NR_MODEL') -lt 0) { Set-Key $toml.Lines 'overrides' 'LARP_DLSS_NR_MODEL' '"1"' }
+    Set-Style $toml.Lines
     Set-Key $toml.Lines 'overrides' 'LARP_RUNTIME_DLL' ('"' + $target.Replace('\', '\\') + '"')
     Write-Toml $config $toml
     Say 'Updated lmb.toml' 'Green'
@@ -219,7 +233,8 @@ function Install-Fix([string]$Lmb) {
         Say '  bin\dlssnr\fp16    for RTX 20, 30 and 40' 'White'
         Say 'Then start larp-launcher.exe and press Play.' 'Yellow'
     }
-    Say 'In the game: F10 > Overlay & HUD > Performance Overlay > Detailed. It should say DLSS 5.'
+    Say 'In the game: F10 > Overlay > Performance Overlay > Detailed. It should say DLSS 5.'
+    Say 'Pick the look in F10 > Labs > DLSS 5 Style.'
     Say 'Run Uninstall.bat before you update LMB.'
 }
 
@@ -231,6 +246,8 @@ function Remove-Fix([string]$Lmb) {
         $toml.Lines.RemoveAt($at)
         $at = Find-Key $toml.Lines 'overrides' 'LARP_DLSS_NR_MODEL'
         if ($at -ge 0 -and $toml.Lines[$at] -match '=\s*["'']?1["'']?\s*$') { $toml.Lines.RemoveAt($at) }
+        $at = Find-Key $toml.Lines 'graphics' 'dlss_nr_model'
+        if ($at -ge 0) { $toml.Lines.RemoveAt($at) }
         Set-Key $toml.Lines 'graphics' 'dlss_nr' 'false'
         Write-Toml $config $toml
         Say 'Updated lmb.toml' 'Green'
@@ -248,7 +265,7 @@ function Remove-Fix([string]$Lmb) {
 }
 
 Write-Host ''
-Write-Host '  DLSS 5 fix v1.1 for LarpMoreBetter 0.9.1' -ForegroundColor Cyan
+Write-Host '  DLSS 5 fix v1.2 for LarpMoreBetter 0.9.1' -ForegroundColor Cyan
 Write-Host ''
 try {
     $lmb = Get-LmbFolder
