@@ -42,11 +42,7 @@ You need your own `nvngx_dlssnr.dll`. It isn't included.
 | RTX 50 | NVIDIA's own | `bin\dlssnr\fp8` |
 | RTX 20, 30, 40 | the openNR FP16 build of 310.9.16 | `bin\dlssnr\fp16` |
 
-[openNR](https://github.com/clshortfuse/openNR) is a tool that rebuilds NVIDIA's file so it also runs on RTX 20, 30 and 40. If you have VODKA, it's the file that **Get Runtimes** puts in `dlss-nr-compat`. The right one has 276,162,560 bytes and this SHA-256:
-
-```
-CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED
-```
+[openNR](https://github.com/clshortfuse/openNR) is a tool that rebuilds NVIDIA's file so it also runs on RTX 20, 30 and 40.
 
 The fix loads this exact file or one signed by NVIDIA, nothing else. With the openNR file you also need:
 
